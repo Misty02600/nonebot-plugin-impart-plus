@@ -42,17 +42,18 @@ def _growth_mode(
 
 async def _finish_game_reply(
     matcher: Matcher,
-    message: str,
+    message: str | UniMessage,
     *,
     unlocked_users: dict[UserRef, int],
     mode: GrowthMode,
     new_xnn_users: tuple[UserRef, ...] = (),
 ) -> None:
     """先回复本局结果，再艾特本次解锁和进入 XNN 的成员；最后一条结束 matcher。"""
+    alc_matcher = cast(AlconnaMatcher, matcher)
     if not unlocked_users and not new_xnn_users:
-        await matcher.finish(message, at_sender=True)
+        await alc_matcher.finish(message, fallback=AUTO, at_sender=True)
         return
-    await matcher.send(message, at_sender=True)
+    await alc_matcher.send(message, fallback=AUTO, at_sender=True)
     notifications: list[UniMessage] = []
     for user, tier in unlocked_users.items():
         if mode is GrowthMode.DEPTH:
@@ -256,8 +257,10 @@ async def pk(
         await _handle_pk_loss(matcher, outcome)
 
 
-def _target_label(index: int, target_count: int) -> str:
-    return "对面" if target_count == 1 else f"目标{index}"
+def _target_label(user_ref: UserRef, target_count: int) -> UniMessage:
+    if target_count == 1:
+        return UniMessage.text("对面")
+    return UniMessage.at(user_ref.id).text(" ")
 
 
 async def _handle_pk_win(matcher: Matcher, outcome: PkOutcome) -> None:
@@ -266,39 +269,32 @@ async def _handle_pk_win(matcher: Matcher, outcome: PkOutcome) -> None:
     separator = ", " if target_count == 1 else "\n"
     if outcome.mode is GrowthMode.DEPTH:
         uid_msg = f"对决胜利喵, 你的{HOLE_NAME}加深了{attacker_change}cm喵"
-        for index, target in enumerate(outcome.targets, 1):
-            uid_msg += (
-                f"{separator}{_target_label(index, target_count)}"
-                f"则在你{HOLE_NAME}的深暗压迫下"
-                f"变浅了{abs(target.length_change)}cm喵"
-            )
+        pressure = f"则在你{HOLE_NAME}的深暗压迫下变浅了"
     else:
         name = choice(JJ_NAMES)
         uid_msg = f"对决胜利喵, 你的{name}增加了{attacker_change}cm喵"
-        for index, target in enumerate(outcome.targets, 1):
-            uid_msg += (
-                f"{separator}{_target_label(index, target_count)}则在你的阴影笼罩下"
-                f"减小了{abs(target.length_change)}cm喵"
-            )
+        pressure = "则在你的阴影笼罩下减小了"
 
-    uid_msg += _self_challenge_progress(
+    own_challenge = _self_challenge_progress(
         outcome.attacker_status, outcome.mode, outcome.attacker_challenge
     )
-    for index, target in enumerate(outcome.targets, 1):
-        challenge = _opponent_challenge_regress(
+    message = UniMessage.text(uid_msg)
+    if target_count > 1:
+        message += own_challenge
+    for target in outcome.targets:
+        message += separator
+        message += _target_label(target.user_ref, target_count)
+        message += f"{pressure}{abs(target.length_change)}cm喵"
+        if target_count == 1:
+            message += own_challenge
+        message += _opponent_challenge_regress(
             target.status, outcome.mode, target.challenge
         )
-        if challenge and target_count > 1:
-            uid_msg += f"\n{_target_label(index, target_count)}：" + challenge
-        else:
-            uid_msg += challenge
 
-    probability_msg = (
-        f"\n你的胜率现在为{round(outcome.attacker_probability * 100, 3):g}%喵"
-    )
+    message += f"\n你的胜率现在为{round(outcome.attacker_probability * 100, 3):g}%喵"
     await _finish_game_reply(
         matcher,
-        f"{uid_msg}{probability_msg}",
+        message,
         unlocked_users=outcome.unlocked_users,
         mode=outcome.mode,
         new_xnn_users=outcome.new_xnn_users,
@@ -314,44 +310,36 @@ async def _handle_pk_loss(matcher: Matcher, outcome: PkOutcome) -> None:
             f"对决失败喵, 在对面{HOLE_NAME}的深暗压迫下你的{HOLE_NAME}"
             f"变浅了{attacker_change}cm喵"
         )
-        for index, target in enumerate(outcome.targets, 1):
-            uid_msg += (
-                f"{separator}{_target_label(index, target_count)}加深了"
-                f"{abs(target.length_change)}cm喵"
-            )
+        growth = "加深了"
     else:
         name = choice(JJ_NAMES)
         uid_msg = (
             f"对决失败喵, 在对面{name}的阴影笼罩下你的{name}减小了{attacker_change}cm喵"
         )
-        for index, target in enumerate(outcome.targets, 1):
-            uid_msg += (
-                f"{separator}{_target_label(index, target_count)}增加了"
-                f"{abs(target.length_change)}cm喵"
-            )
+        growth = "增加了"
 
     attacker_challenge = _self_challenge_regress(
         outcome.attacker_status,
         outcome.mode,
         outcome.attacker_challenge,
     )
-    uid_msg += attacker_challenge
-
-    for index, target in enumerate(outcome.targets, 1):
-        challenge = _opponent_challenge_progress(
+    message = UniMessage.text(uid_msg)
+    if target_count > 1:
+        message += attacker_challenge
+    for target in outcome.targets:
+        message += separator
+        message += _target_label(target.user_ref, target_count)
+        message += f"{growth}{abs(target.length_change)}cm喵"
+        if target_count == 1:
+            message += attacker_challenge
+        message += _opponent_challenge_progress(
             target.status, outcome.mode, target.challenge
         )
-        if challenge and target_count > 1:
-            uid_msg += f"\n{_target_label(index, target_count)}：" + challenge
-        else:
-            uid_msg += challenge
 
-    probability_msg = (
-        f"\n你的胜率现在为{round(outcome.attacker_probability * 100, 3):g}%喵"
-    )
+    message += f"\n你的胜率现在为{round(outcome.attacker_probability * 100, 3):g}%喵"
     await _finish_game_reply(
         matcher,
-        f"{uid_msg}{probability_msg}",
+        message,
         unlocked_users=outcome.unlocked_users,
         mode=outcome.mode,
         new_xnn_users=outcome.new_xnn_users,

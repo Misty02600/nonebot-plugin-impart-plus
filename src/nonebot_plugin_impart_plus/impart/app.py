@@ -49,6 +49,7 @@ class PkPreparation:
 
 @dataclass(frozen=True, slots=True)
 class PkTargetOutcome:
+    user_ref: UserRef
     length_change: float
     status: str = ""
     challenge: ChallengeTier | None = None
@@ -318,11 +319,14 @@ class GameApplication:
             attacker_challenge=settlement.attacker.challenge,
             targets=tuple(
                 PkTargetOutcome(
+                    user_ref=defender,
                     length_change=participant.length_change,
                     status=participant.status,
                     challenge=participant.challenge,
                 )
-                for participant in settlement.defenders
+                for defender, participant in zip(
+                    defender_refs, settlement.defenders, strict=True
+                )
             ),
             attacker_probability=effective_pk_probability(
                 settlement.attacker.final.length,

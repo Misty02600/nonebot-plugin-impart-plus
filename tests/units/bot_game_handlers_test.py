@@ -293,7 +293,7 @@ async def test_pk_handler_selects_unlocked_window_without_backfill(
 async def test_pk_handler_renders_world_specific_results(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from nonebot_plugin_alconna import At, Match
+    from nonebot_plugin_alconna import At, Match, UniMessage
     from nonebot_plugin_uniref import SceneRef, UserRef
 
     from nonebot_plugin_impart_plus.bot.handlers import game
@@ -341,7 +341,7 @@ async def test_pk_handler_renders_world_specific_results(
             mode=GrowthMode.LENGTH,
             won=True,
             attacker_change=0.75,
-            targets=(PkTargetOutcome(-1.5),),
+            targets=(PkTargetOutcome(make_user_ref("67890"), -1.5),),
             attacker_probability=0.49,
         ),
         PkOutcome(
@@ -351,6 +351,7 @@ async def test_pk_handler_renders_world_specific_results(
             attacker_change=-0.75,
             targets=(
                 PkTargetOutcome(
+                    make_user_ref("67890"),
                     1.5,
                     "challenge_failed_high_win",
                     CHALLENGE_TIERS[1],
@@ -367,6 +368,7 @@ async def test_pk_handler_renders_world_specific_results(
             attacker_change=1.5,
             targets=(
                 PkTargetOutcome(
+                    make_user_ref("67890"),
                     -0.75,
                     "challenge_success_high_win",
                     CHALLENGE_TIERS[2],
@@ -386,6 +388,8 @@ async def test_pk_handler_renders_world_specific_results(
         matcher = FinishingMatcherStub()
         with pytest.raises(FinishedException):
             await handler(cast(Matcher, matcher), outcome)
+        assert isinstance(matcher.raw_messages[0], UniMessage)
+        assert not any(isinstance(part, At) for part in matcher.raw_messages[0])
         result_messages.extend(matcher.messages)
 
     assert result_messages[0] == (
@@ -418,16 +422,31 @@ async def test_pk_handler_renders_world_specific_results(
         won=True,
         attacker_change=1.2,
         targets=(
-            PkTargetOutcome(-0.6),
-            PkTargetOutcome(-0.3),
+            PkTargetOutcome(
+                make_user_ref("67890"),
+                -0.6,
+                "challenge_completed_reduce",
+                CHALLENGE_TIERS[0],
+            ),
+            PkTargetOutcome(make_user_ref("12345"), -0.3),
         ),
         attacker_probability=0.49,
     )
     dual_matcher = FinishingMatcherStub()
     with pytest.raises(FinishedException):
         await game._handle_pk_win(cast(Matcher, dual_matcher), dual)
-    assert "目标1则在你的阴影笼罩下减小了0.6cm喵" in dual_matcher.messages[0]
-    assert "目标2则在你的阴影笼罩下减小了0.3cm喵" in dual_matcher.messages[0]
+    assert "目标1" not in dual_matcher.messages[0]
+    assert "目标2" not in dual_matcher.messages[0]
+    reply = dual_matcher.raw_messages[0]
+    assert isinstance(reply, UniMessage)
+    assert [part for part in reply if isinstance(part, At)] == [
+        At("user", "67890"),
+        At("user", "12345"),
+    ]
+    assert str(reply[2]).startswith(" 则在你的阴影笼罩下减小了0.6cm喵\n")
+    assert "失去了称号「日耀の柱」" in str(reply[2])
+    assert "失去了称号" not in str(reply[4])
+    assert str(reply[4]).startswith(" 则在你的阴影笼罩下减小了0.3cm喵")
 
 
 async def test_game_reply_notifies_actual_unlocked_member_after_result(
@@ -435,7 +454,7 @@ async def test_game_reply_notifies_actual_unlocked_member_after_result(
 ) -> None:
     from unittest.mock import AsyncMock
 
-    from nonebot_plugin_alconna import At, UniMessage
+    from nonebot_plugin_alconna import AUTO, At, UniMessage
 
     from nonebot_plugin_impart_plus.bot.handlers import game
     from nonebot_plugin_impart_plus.bot.matchers import SELF_GROW_COMMAND
@@ -463,11 +482,12 @@ async def test_game_reply_notifies_actual_unlocked_member_after_result(
             attacker_challenge=CHALLENGE_TIERS[0] if won else None,
             targets=tuple(
                 PkTargetOutcome(
+                    make_user_ref("2") if won else member,
                     -2.0 if won else 0.25 * tier,
                     "" if won else "challenge_success_high_win",
                     None if won else CHALLENGE_TIERS[tier - 1],
                 )
-                for tier in members.values()
+                for member, tier in members.items()
             ),
             attacker_probability=0.4875 if won else 0.51,
             unlocked_users=members,
@@ -478,6 +498,16 @@ async def test_game_reply_notifies_actual_unlocked_member_after_result(
             await handler(cast(Matcher, matcher), outcome)
         assert len(matcher.raw_messages) == len(members) + 1
         assert "对决" in matcher.messages[0]
+        assert matcher.options[0]["fallback"] is AUTO
+        if not won:
+            reply = matcher.raw_messages[0]
+            assert isinstance(reply, UniMessage)
+            assert [part for part in reply if isinstance(part, At)] == [
+                At("user", member.id) for member in members
+            ]
+            assert game.challenge_title(2, mode) in str(reply[2])
+            assert game.challenge_title(3, mode) not in str(reply[2])
+            assert game.challenge_title(3, mode) in str(reply[4])
         for (member, tier), notification, options in zip(
             members.items(),
             matcher.raw_messages[1:],

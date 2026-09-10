@@ -1335,6 +1335,7 @@ async def test_ranked_pk_uses_one_roll_and_one_cooldown(
     assert outcome.type is PkOutcomeType.COMPLETED
     assert outcome.unlocked_users == {}
     assert outcome.attacker_change == gain
+    assert tuple(target.user_ref for target in outcome.targets) == defenders
     assert [target.length_change for target in outcome.targets] == [-0.6] * count
     assert calls == {"win": 1, "growth": 1}
     assert set(game_harness.cooldown.pk_cd_data) == {attacker}
