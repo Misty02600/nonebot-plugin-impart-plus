@@ -3,7 +3,7 @@
 from typing import ClassVar
 
 from nonebot_plugin_orm import Model
-from sqlalchemy import String, UniqueConstraint
+from sqlalchemy import Float, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 # Ref 与日期按 utf8mb4 计算最多占 1100 字节，低于 MySQL 8 的 3072 字节索引上限。
@@ -25,8 +25,9 @@ class UserData(Model):
         String(PERSISTED_NAMESPACE_MAX_LENGTH),
         index=True,
     )
-    jj_length: Mapped[float]
-    win_probability: Mapped[float] = mapped_column(default=0.5)
+    # 显式沿用初始迁移的 Float，避免 SQLAlchemy 2.1 将浮点注解推断为 Double。
+    jj_length: Mapped[float] = mapped_column(Float)
+    win_probability: Mapped[float] = mapped_column(Float, default=0.5)
     challenge_tier: Mapped[int] = mapped_column(default=0)
 
 
@@ -56,4 +57,4 @@ class EjaculationData(Model):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_ref: Mapped[str] = mapped_column(String(PERSISTED_REF_MAX_LENGTH), index=True)
     date: Mapped[str] = mapped_column(String(20))
-    volume: Mapped[float]
+    volume: Mapped[float] = mapped_column(Float)
