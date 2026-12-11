@@ -11,7 +11,7 @@ from typing import Any
 from nonebot import get_plugin_config
 from nonebot_plugin_localstore import get_data_dir
 from nonebot_plugin_localstore.config import Config as LocalStoreConfig
-from nonebot_plugin_uniref import SceneKind, SceneRef, UserRef, encode_ref
+from nonebot_plugin_uniref import SceneKind, SceneRef, UserRef
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,7 +146,7 @@ def _read_legacy_database(path: Path) -> _LegacySnapshot:
             )
             users_list.append(
                 {
-                    "user_ref": encode_ref(UserRef(_QQ_NAMESPACE, str(row["userid"]))),
+                    "user_ref": UserRef(_QQ_NAMESPACE, str(row["userid"])).encode(),
                     "user_namespace": _QQ_NAMESPACE,
                     "jj_length": length,
                     "win_probability": win_probability,
@@ -157,13 +157,11 @@ def _read_legacy_database(path: Path) -> _LegacySnapshot:
 
         scenes = tuple(
             {
-                "scene_ref": encode_ref(
-                    SceneRef(
-                        _QQ_NAMESPACE,
-                        SceneKind.GROUP,
-                        str(row["groupid"]),
-                    )
-                ),
+                "scene_ref": SceneRef(
+                    _QQ_NAMESPACE,
+                    SceneKind.GROUP,
+                    str(row["groupid"]),
+                ).encode(),
                 "scene_namespace": _QQ_NAMESPACE,
                 "scene_type": SceneKind.GROUP.value,
                 "allow": bool(row["allow"]),
@@ -187,7 +185,7 @@ def _read_legacy_database(path: Path) -> _LegacySnapshot:
             )
         injections = tuple(
             {
-                "user_ref": encode_ref(UserRef(_QQ_NAMESPACE, str(user_id))),
+                "user_ref": UserRef(_QQ_NAMESPACE, str(user_id)).encode(),
                 "date": date,
                 "volume": volume,
             }

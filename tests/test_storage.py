@@ -109,15 +109,13 @@ def game_harness(database_harness):
 
 @pytest.fixture
 async def possession_harness(game_harness, database_harness):
-    from nonebot_plugin_uniref import encode_ref
-
     from nonebot_plugin_impart_plus.infra.database import UserData
 
     await game_harness.manager.set_scene_enabled(game_harness.scene, True)
     async with database_harness.session_factory() as session, session.begin():
         session.add_all(
             UserData(
-                user_ref=encode_ref(user),
+                user_ref=user.encode(),
                 user_namespace=user.namespace,
                 jj_length=length,
                 win_probability=probability,
@@ -268,8 +266,6 @@ async def test_possession_serializes_duplicate_calls_and_target_growth(
 async def test_pk_and_growth_report_only_new_possession_unlocks(
     game_harness, database_harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from nonebot_plugin_uniref import encode_ref
-
     from nonebot_plugin_impart_plus.impart import app as app_module
     from nonebot_plugin_impart_plus.impart.core import LengthState
     from nonebot_plugin_impart_plus.infra.database import UserData
@@ -279,7 +275,7 @@ async def test_pk_and_growth_report_only_new_possession_unlocks(
     async with database_harness.session_factory() as session, session.begin():
         session.add_all(
             UserData(
-                user_ref=encode_ref(user),
+                user_ref=user.encode(),
                 user_namespace=user.namespace,
                 jj_length=length,
                 win_probability=0.4,
@@ -356,7 +352,7 @@ async def test_ref_schema_contains_no_legacy_identity(database_harness) -> None:
 async def test_pk_reports_each_opponents_actual_completed_tier(
     game_harness, database_harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
 
     from nonebot_plugin_impart_plus.impart import app as app_module
     from nonebot_plugin_impart_plus.infra.database import UserData
@@ -367,7 +363,7 @@ async def test_pk_reports_each_opponents_actual_completed_tier(
     async with database_harness.session_factory() as session, session.begin():
         session.add_all(
             UserData(
-                user_ref=encode_ref(user),
+                user_ref=user.encode(),
                 user_namespace=user.namespace,
                 jj_length=length,
                 win_probability=probability,
@@ -394,7 +390,7 @@ async def test_pk_reports_each_opponents_actual_completed_tier(
 async def test_persistence_rejects_refs_outside_schema_limits(
     database_harness,
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
 
     from nonebot_plugin_impart_plus.infra.database import (
         PERSISTED_NAMESPACE_MAX_LENGTH,
@@ -408,9 +404,9 @@ async def test_persistence_rejects_refs_outside_schema_limits(
     with pytest.raises(ValueError, match="namespace exceeds"):
         await manager.get_ranking(f"{namespace}n")
 
-    prefix_length = len(encode_ref(UserRef("n", "x"))) - 1
+    prefix_length = len(UserRef("n", "x").encode()) - 1
     largest_ref = UserRef("n", "x" * (PERSISTED_REF_MAX_LENGTH - prefix_length))
-    assert len(encode_ref(largest_ref)) == PERSISTED_REF_MAX_LENGTH
+    assert len(largest_ref.encode()) == PERSISTED_REF_MAX_LENGTH
     assert not await manager.has_user(largest_ref)
 
     with pytest.raises(ValueError, match="encoded Ref exceeds"):
@@ -418,7 +414,7 @@ async def test_persistence_rejects_refs_outside_schema_limits(
 
 
 async def test_data_manager_isolates_same_id_by_namespace(database_harness) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
 
     from nonebot_plugin_impart_plus.infra.database import UserData
 
@@ -446,8 +442,8 @@ async def test_data_manager_isolates_same_id_by_namespace(database_harness) -> N
         users = (await session.execute(select(UserData))).scalars().all()
     projections = {user.user_ref: user.user_namespace for user in users}
     assert projections == {
-        encode_ref(qq_user): "QQClient",
-        encode_ref(telegram_user): "Telegram",
+        qq_user.encode(): "QQClient",
+        telegram_user.encode(): "Telegram",
     }
 
 
@@ -504,7 +500,7 @@ async def test_application_serializes_concurrent_interaction_updates(
 
 
 async def test_scene_switch_uses_full_scene_ref(database_harness) -> None:
-    from nonebot_plugin_uniref import SceneKind, SceneRef, encode_ref
+    from nonebot_plugin_uniref import SceneKind, SceneRef
 
     from nonebot_plugin_impart_plus.infra.database import SceneData
 
@@ -527,9 +523,9 @@ async def test_scene_switch_uses_full_scene_ref(database_harness) -> None:
         scene.scene_ref: (scene.scene_namespace, scene.scene_type) for scene in scenes
     }
     assert projections == {
-        encode_ref(qq_group): ("QQClient", "group"),
-        encode_ref(telegram_group): ("Telegram", "group"),
-        encode_ref(qq_private): ("QQClient", "private"),
+        qq_group.encode(): ("QQClient", "group"),
+        telegram_group.encode(): ("Telegram", "group"),
+        qq_private.encode(): ("QQClient", "private"),
     }
 
 
@@ -984,8 +980,6 @@ async def test_query_snapshot_filters_today_and_orders_history(
     database_harness,
     probability: float,
 ) -> None:
-    from nonebot_plugin_uniref import encode_ref
-
     from nonebot_plugin_impart_plus.infra.database import EjaculationData
 
     manager = game_harness.manager
@@ -1000,12 +994,12 @@ async def test_query_snapshot_filters_today_and_orders_history(
         session.add_all(
             [
                 EjaculationData(
-                    user_ref=encode_ref(user),
+                    user_ref=user.encode(),
                     date=today,
                     volume=5.5,
                 ),
                 EjaculationData(
-                    user_ref=encode_ref(user),
+                    user_ref=user.encode(),
                     date="2026-08-30",
                     volume=3.0,
                 ),
@@ -1181,7 +1175,7 @@ async def test_pk_notifies_only_new_xnn_users_after_settlement(
     from nonebot.exception import FinishedException
     from nonebot.matcher import Matcher
     from nonebot_plugin_alconna import At, UniMessage
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
 
     from nonebot_plugin_impart_plus.bot.handlers import game
     from nonebot_plugin_impart_plus.impart import app as app_module
@@ -1197,7 +1191,7 @@ async def test_pk_notifies_only_new_xnn_users_after_settlement(
         for user, (length, tier) in zip((h.user, *defenders), values, strict=True):
             session.add(
                 UserData(
-                    user_ref=encode_ref(user),
+                    user_ref=user.encode(),
                     user_namespace=user.namespace,
                     jj_length=length,
                     challenge_tier=tier,
@@ -1233,7 +1227,7 @@ async def test_pk_settlement_rolls_back_all_users_after_flush(
     database_harness,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
     from sqlalchemy import update
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1257,7 +1251,7 @@ async def test_pk_settlement_rolls_back_all_users_after_flush(
         )
         await session.execute(
             update(UserData)
-            .where(UserData.user_ref == encode_ref(attacker))
+            .where(UserData.user_ref == attacker.encode())
             .values(jj_length=1001, challenge_tier=3, win_probability=0.5)
         )
     before_states = await manager.get_user_states(attacker, *defenders)
@@ -1297,7 +1291,7 @@ async def test_ranked_pk_uses_one_roll_and_one_cooldown(
     initial_length: float,
     gain: float,
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
     from sqlalchemy import update
 
     from nonebot_plugin_impart_plus.impart import app as app_module
@@ -1318,7 +1312,7 @@ async def test_ranked_pk_uses_one_roll_and_one_cooldown(
     async with database_harness.session_factory() as session, session.begin():
         await session.execute(
             update(UserData)
-            .where(UserData.user_ref == encode_ref(attacker))
+            .where(UserData.user_ref == attacker.encode())
             .values(challenge_tier=tier)
         )
 
@@ -1375,7 +1369,7 @@ async def test_ranked_pk_guards_before_cooldown_and_random(
     length: float,
     lower_length: float,
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
     from sqlalchemy import update
 
     from nonebot_plugin_impart_plus.impart import app as app_module
@@ -1399,7 +1393,7 @@ async def test_ranked_pk_guards_before_cooldown_and_random(
     async with database_harness.session_factory() as session, session.begin():
         await session.execute(
             update(UserData)
-            .where(UserData.user_ref == encode_ref(attacker))
+            .where(UserData.user_ref == attacker.encode())
             .values(challenge_tier=tier)
         )
 
@@ -1415,7 +1409,7 @@ async def test_ranked_pk_guards_before_cooldown_and_random(
     async with database_harness.session_factory() as session, session.begin():
         await session.execute(
             update(UserData)
-            .where(UserData.user_ref == encode_ref(attacker))
+            .where(UserData.user_ref == attacker.encode())
             .values(challenge_tier=tier - 1, jj_length=lower_length)
         )
     lost_entitlement = await application.execute_pk(scene, attacker, targets)
@@ -2008,7 +2002,7 @@ async def _create_target_database(
 
 
 async def test_imports_complete_legacy_snapshot_once(tmp_path: Path) -> None:
-    from nonebot_plugin_uniref import SceneKind, SceneRef, UserRef, encode_ref
+    from nonebot_plugin_uniref import SceneKind, SceneRef, UserRef
 
     from nonebot_plugin_impart_plus.infra.database import (
         EjaculationData,
@@ -2053,55 +2047,55 @@ async def test_imports_complete_legacy_snapshot_once(tmp_path: Path) -> None:
             )
             for user in users
         } == {
-            encode_ref(UserRef("QQClient", "10001")): (
+            UserRef("QQClient", "10001").encode(): (
                 "QQClient",
                 26.5,
                 0.45,
                 0,
             ),
-            encode_ref(UserRef("QQClient", "10002")): (
+            UserRef("QQClient", "10002").encode(): (
                 "QQClient",
                 -8.25,
                 0.6,
                 0,
             ),
-            encode_ref(UserRef("QQClient", "10003")): (
+            UserRef("QQClient", "10003").encode(): (
                 "QQClient",
                 26.5,
                 0.45,
                 0,
             ),
-            encode_ref(UserRef("QQClient", "10004")): (
+            UserRef("QQClient", "10004").encode(): (
                 "QQClient",
                 30.0,
                 0.5,
                 1,
             ),
-            encode_ref(UserRef("QQClient", "10005")): ("QQClient", 300.0, 0.4, 1),
-            encode_ref(UserRef("QQClient", "10006")): ("QQClient", 319.999, 0.4, 1),
-            encode_ref(UserRef("QQClient", "10007")): ("QQClient", 320.0, 0.5, 2),
-            encode_ref(UserRef("QQClient", "10008")): ("QQClient", -1000.0, 0.35, 2),
-            encode_ref(UserRef("QQClient", "10009")): ("QQClient", -1049.999, 0.35, 2),
-            encode_ref(UserRef("QQClient", "10010")): ("QQClient", -1050.0, 0.5, 3),
+            UserRef("QQClient", "10005").encode(): ("QQClient", 300.0, 0.4, 1),
+            UserRef("QQClient", "10006").encode(): ("QQClient", 319.999, 0.4, 1),
+            UserRef("QQClient", "10007").encode(): ("QQClient", 320.0, 0.5, 2),
+            UserRef("QQClient", "10008").encode(): ("QQClient", -1000.0, 0.35, 2),
+            UserRef("QQClient", "10009").encode(): ("QQClient", -1049.999, 0.35, 2),
+            UserRef("QQClient", "10010").encode(): ("QQClient", -1050.0, 0.5, 3),
         }
         assert {
             scene.scene_ref: (scene.scene_namespace, scene.scene_type, scene.allow)
             for scene in scenes
         } == {
-            encode_ref(SceneRef("QQClient", SceneKind.GROUP, "20001")): (
+            SceneRef("QQClient", SceneKind.GROUP, "20001").encode(): (
                 "QQClient",
                 "group",
                 True,
             ),
-            encode_ref(SceneRef("QQClient", SceneKind.GROUP, "20002")): (
+            SceneRef("QQClient", SceneKind.GROUP, "20002").encode(): (
                 "QQClient",
                 "group",
                 False,
             ),
         }
         assert [(row.user_ref, row.date, row.volume) for row in injections] == [
-            (encode_ref(UserRef("QQClient", "10001")), "2026-09-03", 3.333),
-            (encode_ref(UserRef("QQClient", "10002")), "2026-09-04", 4.5),
+            (UserRef("QQClient", "10001").encode(), "2026-09-03", 3.333),
+            (UserRef("QQClient", "10002").encode(), "2026-09-04", 4.5),
         ]
     finally:
         await engine.dispose()
@@ -2110,7 +2104,7 @@ async def test_imports_complete_legacy_snapshot_once(tmp_path: Path) -> None:
 async def test_defaults_old_columns_and_skips_non_empty_target(
     tmp_path: Path,
 ) -> None:
-    from nonebot_plugin_uniref import UserRef, encode_ref
+    from nonebot_plugin_uniref import UserRef
 
     from nonebot_plugin_impart_plus.infra.database import UserData
     from nonebot_plugin_impart_plus.infra.legacy_import import import_legacy_data
@@ -2129,7 +2123,7 @@ async def test_defaults_old_columns_and_skips_non_empty_target(
         async with imported_sessions() as session:
             imported = await session.get(
                 UserData,
-                encode_ref(UserRef("QQClient", "30001")),
+                UserRef("QQClient", "30001").encode(),
             )
         assert imported is not None
         assert imported.win_probability == 0.5
@@ -2139,7 +2133,7 @@ async def test_defaults_old_columns_and_skips_non_empty_target(
         async with occupied_sessions() as session:
             session.add(
                 UserData(
-                    user_ref=encode_ref(UserRef("QQClient", "existing")),
+                    user_ref=UserRef("QQClient", "existing").encode(),
                     user_namespace="QQClient",
                     jj_length=10.0,
                     win_probability=0.5,
@@ -2155,7 +2149,7 @@ async def test_defaults_old_columns_and_skips_non_empty_target(
         async with occupied_sessions() as session:
             users = (await session.execute(select(UserData))).scalars().all()
         assert [user.user_ref for user in users] == [
-            encode_ref(UserRef("QQClient", "existing"))
+            UserRef("QQClient", "existing").encode()
         ]
     finally:
         await imported_engine.dispose()

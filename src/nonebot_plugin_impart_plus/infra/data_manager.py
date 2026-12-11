@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from nonebot_plugin_uniref import SceneRef, UserRef, decode_ref, encode_ref
+from nonebot_plugin_uniref import SceneRef, UserRef
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,7 +49,7 @@ def _validate_namespace(namespace: str) -> None:
 
 def _encode_persistent_ref(ref: UserRef | SceneRef) -> str:
     _validate_namespace(ref.namespace)
-    encoded = encode_ref(ref)
+    encoded = ref.encode()
     if len(encoded) > PERSISTED_REF_MAX_LENGTH:
         raise ValueError(
             "encoded Ref exceeds the persistent limit of "
@@ -62,19 +62,17 @@ def _decode_user_ref(encoded: str, expected_namespace: str) -> UserRef:
     """解码数据库用户键并核对 namespace 投影。
 
     Args:
-        encoded: `encode_ref()` 生成的完整用户键。
+        encoded: `UserRef.encode()` 生成的完整用户键。
         expected_namespace: 同一行保存的 namespace 投影。
 
     Returns:
         解码后的用户 Ref。
 
     Raises:
-        TypeError: 编码值不是 UserRef。
-        ValueError: 编码值与 namespace 投影不一致。
+        TypeError: 编码值不是字符串。
+        ValueError: 编码值无效、不是 UserRef，或与 namespace 投影不一致。
     """
-    ref = decode_ref(encoded)
-    if not isinstance(ref, UserRef):
-        raise TypeError("user_data contains a non-user Ref")
+    ref = UserRef.decode(encoded)
     if ref.namespace != expected_namespace:
         raise ValueError("user_ref does not match user_namespace")
     return ref
